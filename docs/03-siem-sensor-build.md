@@ -57,10 +57,19 @@ Suricata (the network IDS) runs as its own container, separately from Wazuh, bec
 sudo podman run -d --name suricata --net=host \
   --cap-add=NET_ADMIN --cap-add=NET_RAW \
   -v ~/soc-lab/suricata/logs:/var/log/suricata:z \
+  -v ~/soc-lab/suricata/rules:/var/lib/suricata/rules:z \
   jasonish/suricata:latest -i ens160
 ```
 
 **Lesson learned:** the detection ruleset I downloaded into Suricata lived inside the container itself, not in a mounted folder. When I later recreated the container to fix the SELinux issue above, the ruleset disappeared and had to be redownloaded. Anything that needs to survive a container restart has to live outside the container, on the host.
+
+### Reloading the Ruleset
+
+The fix was to store the rules in a folder on the RHEL host and mount it into the container, the same way the logs were already stored. That way the rules survive if the container is ever recreated.
+
+Downloading the ruleset raised another problem: the lab is air-gapped, so `suricata-update` could not reach the Emerging Threats servers. I temporarily switched the VM's network adapter to NAT to download the rules, then switched it back to the lab network. After that, Suricata loaded 53,745 rules with 0 failures, and the count stayed the same across later restarts.
+
+![Suricata rules loaded](../images/03-suricata-rules-loaded.png)
 
 ## Wiring Suricata into Wazuh
 
