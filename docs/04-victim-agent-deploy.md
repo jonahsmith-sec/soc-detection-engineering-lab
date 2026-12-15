@@ -1,4 +1,4 @@
-# 04: Victim Endpoint and Agent Deployment
+# Victim Endpoint and Agent Deployment
 
 ## Goal
 
