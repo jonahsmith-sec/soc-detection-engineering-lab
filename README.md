@@ -68,7 +68,9 @@ isolation model, is in [`docs/01-lab-design.md`](docs/01-lab-design.md).
 
 **Lab hardening and housekeeping**
 
-- [ ] Replace default credentials on the router and Wazuh
+- [x] Replace the router's default admin username and password
+- [ ] Replace Wazuh's default credentials
+- [ ] Close the Wazuh API port (55000) to the lab network if it isn't needed
 - [ ] Reserve `10.10.10.161` for the SIEM in FreshTomato's DHCP settings
 - [ ] Start the Wazuh and Suricata containers automatically at boot
 - [ ] Verify Suricata sees traffic between the attacker laptop and the victim VM

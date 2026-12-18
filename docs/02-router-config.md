@@ -26,7 +26,7 @@ Per FreshTomato's own documentation, the R7000 requires the smaller "Initial" bu
 1. Downloaded the Initial build, which was already packaged as a `.chk` file, so no rename was needed
 2. Uploaded it through the stock Netgear Router Update page. This succeeded
 3. Factory reset the router via the reset button
-4. Logged into the new FreshTomato interface at `192.168.1.1` with username `root`, password `admin` (FreshTomato's published defaults; replacing them is on the project's hardening to-do list)
+4. Logged into the new FreshTomato interface at `192.168.1.1` with username `root`, password `admin` (FreshTomato's published defaults; both the admin username and password have since been replaced)
 
 One snag here: the first login attempt returned a `400 Invalid Request` error from the browser. This is a known Tomato-firmware behavior tied to its Referer header check, which can reject a request carried over from a previous page context. Opening a fresh incognito window and navigating directly to the address resolved it.
 
