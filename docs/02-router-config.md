@@ -23,10 +23,10 @@ Current stock firmware on this router was `V1.0.9.88_10.2.88`. Recent Netgear fi
 
 Per FreshTomato's own documentation, the R7000 requires the smaller "Initial" build to be flashed first, which stock firmware accepts, before the full AIO build can be installed.
 
-1. Downloaded and renamed the Initial build's `.trx` to `.chk` (it was already packaged as `.chk` in this case)
+1. Downloaded the Initial build, which was already packaged as a `.chk` file, so no rename was needed
 2. Uploaded it through the stock Netgear Router Update page. This succeeded
 3. Factory reset the router via the reset button
-4. Logged into the new FreshTomato interface at `192.168.1.1` with username `root`, password `admin`
+4. Logged into the new FreshTomato interface at `192.168.1.1` with username `root`, password `admin` (FreshTomato's published defaults; replacing them is on the project's hardening to-do list)
 
 One snag here: the first login attempt returned a `400 Invalid Request` error from the browser. This is a known Tomato-firmware behavior tied to its Referer header check, which can reject a request carried over from a previous page context. Opening a fresh incognito window and navigating directly to the address resolved it.
 
@@ -57,7 +57,7 @@ Changed the router's LAN addressing from FreshTomato's default to a distinct sub
 | DHCP Range | 10.10.10.100 to 10.10.10.199 |
 | Lease Time | 1440 minutes |
 
-The WAN port remains physically unplugged at all times. This is the lab's air-gap: no software setting enforces it, the router simply has no physical path to the internet.
+The WAN port remains physically unplugged at all times. This is what isolates the lab: no software setting enforces it, the router simply has no physical path to the internet.
 
 ## Verification
 

@@ -1,0 +1,44 @@
+# Secrets and credentials - never commit these
+.env
+*.env
+client.keys
+authd.pass
+*credentials*
+*passwords*
+*secrets*
+internal_users.yml
+
+# Certificates and private keys (Wazuh generates these)
+*.pem
+*.key
+*.crt
+*.p12
+config/wazuh_indexer_ssl_certs/
+
+# Logs, alerts and packet captures (can contain hostnames, IPs and user data)
+*.log
+eve.json
+alerts.json
+*.pcap
+*.pcapng
+
+# VM disks, ISOs and installers
+*.iso
+*.vmdk
+*.vmx
+*.vmem
+*.vmsn
+*.nvram
+*.msi
+*.exe
+*.zip
+
+# Local working notes
+notes/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+*.bak

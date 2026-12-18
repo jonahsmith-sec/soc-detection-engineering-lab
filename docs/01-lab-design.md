@@ -2,7 +2,7 @@
 
 ## Goal
 
-This project is the blue-team counterpart to my earlier [netgear-r7000-uart-security-analysis](https://github.com/jonahsmith-sec/netgear-r7000-uart-security-analysis) project. Where that project focused on hardware teardown and offensive-style firmware analysis, this project focuses on building, operating, and documenting a small, air-gapped Security Operations Center (SOC): SIEM deployment, network intrusion detection, endpoint telemetry, and detection engineering against simulated attacks.
+This project is the blue-team counterpart to my earlier [netgear-r7000-uart-security-analysis](https://github.com/jonahsmith-sec/netgear-r7000-uart-security-analysis) project. Where that project focused on hardware teardown and offensive-style firmware analysis, this project focuses on building, operating, and documenting a small, isolated Security Operations Center (SOC): SIEM deployment, network intrusion detection, endpoint telemetry, and detection engineering against simulated attacks.
 
 The goal is to learn these tools and concepts hands-on: deploying and tuning a SIEM, running a network IDS, collecting endpoint telemetry, and investigating detections the way a SOC analyst would, mapped to the MITRE ATT&CK framework where relevant.
 
@@ -25,7 +25,7 @@ The goal is to learn these tools and concepts hands-on: deploying and tuning a S
                   \         /
        [ Netgear R7000, FreshTomato ]
           LAN: 10.10.10.0/24
-          WAN: disconnected (air-gapped)
+          WAN: disconnected (no uplink)
                      |
               (Ethernet, USB adapter)
                      |
@@ -33,7 +33,7 @@ The goal is to learn these tools and concepts hands-on: deploying and tuning a S
              10.10.10.x (DHCP)
 ```
 
-The lab network (`10.10.10.0/24`) is physically isolated from the internet. The router's WAN port is never connected. The only way onto this network is via direct Ethernet to the router's LAN ports. The physical Windows PC reaches the internet separately over Wi-Fi, entirely independent of the lab network.
+The lab network (`10.10.10.0/24`) has no internet uplink: the router's WAN port is never connected, so nothing on this network can route to the internet. Devices join it only by Ethernet to the router's LAN ports. Both VMs use VMware bridged networking on the PC's wired network adapter, which is cabled to the router. The Windows PC itself reaches the internet separately over Wi-Fi.
 
 ## Architecture Decisions
 
@@ -49,15 +49,31 @@ I chose Podman instead of Docker specifically because Docker's containers run un
 
 The victim endpoint runs Windows 11 Enterprise Evaluation rather than Ubuntu or any other distribution of Linux, for two reasons. Atomic Red Team (the attack-simulation framework used in later phases) has substantially stronger Windows technique coverage than Linux, and Windows endpoint monitoring (via Sysmon) is a skill directly relevant to SOC analyst roles, which disproportionately monitor Windows environments in the real world.
 
-### Air-gapped design
+### Isolated network (no WAN uplink)
 
-The lab's WAN is deliberately left disconnected. This serves two purposes: it guarantees that any traffic Suricata observes is traffic I generated intentionally (no ambient internet noise to filter out), and it means any attack simulation run in this lab can never accidentally reach a real target outside the lab.
+The lab's WAN is deliberately left disconnected. This serves two purposes: it keeps Suricata's view free of internet noise, so the traffic it sees comes from the lab's own machines, and it means attack simulations run in this lab have no route to real targets outside the lab.
+
+This is isolation rather than a strict air gap. The VMs run on a PC that is itself online, and a few setup steps needed internet access:
+
+| Exception | Why it was needed | How it is contained |
+|---|---|---|
+| RHEL registration, packages and container images | Red Hat, EPEL and Docker Hub downloads | Build phase only |
+| Suricata rule download | `suricata-update` must reach the Emerging Threats servers | VM adapter switched to NAT temporarily, then back to the lab network (doc 03) |
+| Windows installers (Wazuh agent, Sysmon) | The victim has no internet access | Moved in through a VMware shared folder from the host (doc 04) |
+
+Before attack simulations, the victim VM is snapshotted and the shared folder is disabled, so a simulated technique cannot reach files on the host.
+
+Still to confirm and document: whether the host PC's own wired adapter also takes an address on the lab network.
+
+### Wazuh version
+
+The deployment is pinned to Wazuh 4.9.0, the release tag used when cloning Wazuh's Docker deployment, so every component (manager, indexer, dashboard, agent) stays on one known version. There was no specific reason to prefer 4.9 over newer releases, and newer 4.x releases are available. Wazuh 5.0 changes the platform's architecture and needs a fresh deployment, so the plan is to upgrade to the latest 4.x release before the detection phases, keeping rule IDs and screenshots consistent from that point on.
 
 ## Hardware
 
 | Component | Role |
 |---|---|
-| Netgear Nighthawk AC1900 R7000 (flashed FreshTomato) | Lab router, air-gapped LAN |
+| Netgear Nighthawk AC1900 R7000 (flashed FreshTomato) | Lab router, isolated LAN (no WAN uplink) |
 | Windows Gaming PC (Ryzen 7 7800X3D, 32GB DDR5, RTX 4070 Ti Super) | VMware host. Runs both lab VMs, not itself a lab network endpoint |
 | HP Envy x360 laptop (Ubuntu) | Attacker machine (via USB Ethernet adapter) and git/documentation workstation |
 
@@ -71,7 +87,7 @@ The lab's WAN is deliberately left disconnected. This serves two purposes: it gu
 | Wazuh 4.9.0 | SIEM: log collection, correlation, alerting, dashboard |
 | Suricata 8.0.8 | Network IDS: traffic inspection and signature-based detection |
 | Windows 11 Enterprise Evaluation | Victim endpoint OS |
-| Sysmon | Windows endpoint telemetry (planned) |
+| Sysmon | Windows endpoint telemetry (SwiftOnSecurity config) |
 | FreshTomato (ARM) | Custom router firmware for the R7000 |
 
 ## Network Addressing
@@ -79,7 +95,7 @@ The lab's WAN is deliberately left disconnected. This serves two purposes: it gu
 | Device | IP Address |
 |---|---|
 | Router (FreshTomato LAN) | 10.10.10.1 |
-| RHEL manager (siem-manager) | 10.10.10.161 |
+| RHEL manager (siem-manager) | 10.10.10.161 (DHCP; reservation planned so the agent's manager address never changes) |
 | Windows victim VM | 10.10.10.198 |
 | DHCP range | 10.10.10.100 to 10.10.10.199 |
 
@@ -97,5 +113,5 @@ The lab's WAN is deliberately left disconnected. This serves two purposes: it gu
 - `02-router-config.md`: FreshTomato flashing and LAN configuration
 - `03-siem-sensor-build.md`: RHEL, Podman, Wazuh, and Suricata deployment
 - `04-victim-agent-deploy.md`: Windows victim VM, Wazuh agent, and Sysmon setup
-- `05-detection-port-scan.md`: first attack scenario and detection results
+- `05-detection-port-scan.md` (in progress): first attack scenario and detection results
 - Additional numbered docs will be appended for each further attack scenario, allowing the project to grow (including a future second router for network segmentation) without restructuring existing docs.

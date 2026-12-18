@@ -21,7 +21,7 @@ Windows 11 requires a TPM chip, so the VM needed a virtual TPM. VMware requires 
 
 ![Windows 11 victim installed](../images/04-victim-vm-installed.png)
 
-## Getting Files Into an Air-Gapped VM
+## Getting Files Into an Isolated VM
 
 The victim has no internet access, so installers were downloaded on the host PC and moved in through a VMware shared folder (`SOC-Transfer`). This required installing VMware Tools in the victim first. The shared folder is a direct path between the host and the victim that sits outside the lab network, so it is only used for moving installers in.
 
@@ -85,4 +85,6 @@ Expanding one of them showed `net user guest` launched by `wazuh-agent.exe` runn
 
 ![Sysmon alerts in Wazuh](../images/04-sysmon-events-in-wazuh.png)
 
-The table above includes both my commands and the agent's scan. Telling the two apart required checking who ran each process and what launched it, rather than trusting the alert description alone.
+The screenshot above includes both my commands and the agent's scan. Telling the two apart required checking who ran each process and what launched it, rather than trusting the alert description alone.
+
+The same 18:37 burst also contains a level 9 alert (rule 92205, a PowerShell process creating an executable file in a Windows root folder) and a `SecEdit.exe` alert (rule 92066). These have not been traced yet and are the first items for the tuning phase.

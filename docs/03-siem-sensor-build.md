@@ -21,7 +21,7 @@ sudo dnf install -y podman-compose
 
 ## Deploying Wazuh
 
-Cloned Wazuh's official Docker Compose deployment (works with Podman too), pinned to a known-stable version:
+Cloned Wazuh's official Docker Compose deployment (works with Podman too), pinned to the v4.9.0 release tag so every component stays on one version (see "Wazuh version" in `01-lab-design.md`):
 
 ```
 git clone https://github.com/wazuh/wazuh-docker.git -b v4.9.0
@@ -39,7 +39,7 @@ Ports below 1024 (like 443 for HTTPS) are traditionally reserved for the real `r
 Every process has a limit on how many files it can have open at once. The indexer (built on OpenSearch) wanted a much higher limit than a normal user session gets by default. Raised it in `/etc/security/limits.conf`.
 
 **Problem 4: RHEL's firewall was blocking outside access entirely.**
-Even with everything running correctly inside the VM, RHEL's built-in firewall (`firewalld`) blocks external connections to any port by default, as a security baseline. Had to explicitly open the ports Wazuh needed (443, 1514, 1515, 55000).
+Even with everything running correctly inside the VM, RHEL's built-in firewall (`firewalld`) blocks external connections to any port by default, as a security baseline. Had to explicitly open the ports Wazuh needed (443, 1514, 1515, 55000). Port 55000 (the Wazuh API) is only needed if the API is called from another machine, so closing it is on the hardening to-do list.
 
 With all four resolved, the dashboard loaded successfully:
 
@@ -61,16 +61,20 @@ sudo podman run -d --name suricata --net=host \
   jasonish/suricata:latest -i ens160
 ```
 
+The `latest` image tag was Suricata 8.0.8 at the time of this build. Pinning it to a version tag is on the to-do list, so the build can be reproduced exactly.
+
+**Visibility caveat:** the R7000 is a switch, so it forwards each device's traffic only to that device's port. Suricata should still see the victim's traffic, because both VMs share VMware's virtual switch on the host and Suricata puts its interface in promiscuous mode. Traffic between the attacker laptop and the router itself never reaches the host, though. This will be verified with a test scan before the first attack scenario.
+
 **Lesson learned:** the detection ruleset I downloaded into Suricata lived inside the container itself, not in a mounted folder. When I later recreated the container to fix the SELinux issue above, the ruleset disappeared and had to be redownloaded. Anything that needs to survive a container restart has to live outside the container, on the host.
 
 ### Reloading the Ruleset
 
 The fix was to store the rules in a folder on the RHEL host and mount it into the container, the same way the logs were already stored. That way the rules survive if the container is ever recreated.
 
-Downloading the ruleset raised another problem: the lab is air-gapped, so `suricata-update` could not reach the Emerging Threats servers. I temporarily switched the VM's network adapter to NAT to download the rules, then switched it back to the lab network. After that, Suricata loaded 53,745 rules with 0 failures, and the count stayed the same across later restarts.
+Downloading the ruleset raised another problem: the lab has no internet uplink, so `suricata-update` could not reach the Emerging Threats servers. I temporarily switched the VM's network adapter to NAT to download the rules, then switched it back to the lab network. After that, Suricata loaded 53,745 rules with 0 failures, and the count stayed the same across later restarts.
 
 ![Suricata rules loaded](../images/03-suricata-rules-loaded.png)
 
 ## Wiring Suricata into Wazuh
 
-Told Wazuh's manager to read Suricata's alert log file directly, and confirmed (via Wazuh's built-in test tool) that it correctly understands Suricata's alert format and matches it against a real detection rule. Full live alerting will be verified once the first actual attack scenario is run in a later phase.
+Told Wazuh's manager to read Suricata's alert log file directly, and confirmed with Wazuh's built-in test tool (`wazuh-logtest`) that it correctly understands Suricata's alert format and matches it against a real detection rule. Full live alerting will be verified once the first actual attack scenario is run in a later phase.
