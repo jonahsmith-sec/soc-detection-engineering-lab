@@ -9,8 +9,7 @@ This is the blue-team counterpart to my
 project. The router analyzed there is the router that runs this lab.
 
 > **Status: work in progress.** The lab is built and endpoint telemetry is flowing
-> into the SIEM. Attack scenarios and custom detections are next. See
-> [Project Status](#project-status).
+> into the SIEM. Attack scenarios and custom detections are next.
 
 ![Sysmon events from the Windows victim in Wazuh](images/04-sysmon-events-in-wazuh.png)
 
@@ -55,38 +54,6 @@ project. The router analyzed there is the router that runs this lab.
 
 Full design rationale, including why Podman, why a Windows victim, and the
 isolation model, is in [`docs/01-lab-design.md`](docs/01-lab-design.md).
-
-## Project Status
-
-**Done**
-
-- [x] Router flashed to FreshTomato and configured ([doc 02](docs/02-router-config.md))
-- [x] Wazuh and Suricata deployed on RHEL with Podman ([doc 03](docs/03-siem-sensor-build.md))
-- [x] Windows victim, Wazuh agent and Sysmon deployed and verified ([doc 04](docs/04-victim-agent-deploy.md))
-- [x] Host PC taken off the lab network; private management link added ([doc 01](docs/01-lab-design.md))
-- [x] Level 9 and level 15 alerts traced to PowerShell's policy-test script ([doc 04](docs/04-victim-agent-deploy.md))
-
-**Lab hardening and housekeeping**
-
-- [x] Replace the router's default admin username and password
-- [ ] Replace Wazuh's default credentials
-- [ ] Close the Wazuh API port (55000) to the lab network if it isn't needed
-- [ ] Reserve `10.10.10.161` for the SIEM in FreshTomato's DHCP settings
-- [ ] Start the Wazuh and Suricata containers automatically at boot
-- [ ] Verify Suricata sees traffic between the attacker laptop and the victim VM
-- [ ] Pin the Suricata container image to a version tag
-- [ ] Add the Suricata-to-Wazuh configuration to doc 03
-- [ ] Upgrade Wazuh to the latest 4.x release before the detection phases
-
-**Detection work**
-
-- [ ] Phase 05: network port scan detection (T1046), including a slow/evasive scan
-- [ ] Custom rule: narrow exception for PowerShell's `__PSScriptPolicyTest` file (rules 92205, 92213)
-- [ ] Trace the remaining agent-startup alerts (`SecEdit.exe`, rule 92066)
-- [ ] Custom rules for discovery commands that did not alert (`whoami`, `ipconfig`)
-- [ ] SSH brute force (T1110)
-- [ ] Atomic Red Team technique simulations on the Windows victim
-- [ ] Stretch: web application attacks (T1190), file integrity and log tampering
 
 ## Detections
 

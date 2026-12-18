@@ -93,7 +93,7 @@ The SSH sessions and dashboard access used to build the lab had been going over 
 
 ### Wazuh version
 
-The deployment is pinned to Wazuh 4.9.0, the release tag used when cloning Wazuh's Docker deployment, so every component (manager, indexer, dashboard, agent) stays on one known version. There was no specific reason to prefer 4.9 over newer releases, and newer 4.x releases are available. Wazuh 5.0 changes the platform's architecture and needs a fresh deployment, so the plan is to upgrade to the latest 4.x release before the detection phases, keeping rule IDs and screenshots consistent from that point on.
+The deployment is pinned to Wazuh 4.9.0, the release tag used when cloning Wazuh's Docker deployment, so every component (manager, indexer, dashboard, agent) stays on one known version. There was no specific reason to prefer 4.9 over newer releases. Because the lab has no internet uplink, I'm staying on 4.9.0 for this project so rule IDs and screenshots stay consistent from start to finish. Newer 4.x releases include security fixes, so a production deployment should run the latest release instead.
 
 ## Hardware
 

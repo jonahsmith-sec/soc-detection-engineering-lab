@@ -105,7 +105,7 @@ Both are the same harmless behavior. Every time PowerShell starts, it writes a s
 
 These are **benign true positives**: the rules worked as designed, but the activity behind them is harmless. Disabling rules 92205 and 92213 would be the wrong fix, since attackers really do drop scripts in Temp folders. The tuning phase will instead add a narrow exception that matches only this filename pattern created by `powershell.exe`.
 
-Still open: the `SecEdit.exe` alert (rule 92066) that appears at agent startup, and two related alerts seen on Dec 17 involving `C:\Windows\SystemTemp` (rules 92217 and 92219).
+Not yet traced: the `SecEdit.exe` alert (rule 92066) that appears at agent startup, and two alerts seen on Dec 17 involving `C:\Windows\SystemTemp` (rules 92217 and 92219). All three are low severity (levels 4 to 6) and will be revisited during tuning.
 
 ## Logon Failures
 

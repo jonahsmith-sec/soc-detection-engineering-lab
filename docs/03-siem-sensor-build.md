@@ -39,7 +39,7 @@ Ports below 1024 (like 443 for HTTPS) are traditionally reserved for the real `r
 Every process has a limit on how many files it can have open at once. The indexer (built on OpenSearch) wanted a much higher limit than a normal user session gets by default. Raised it in `/etc/security/limits.conf`.
 
 **Problem 4: RHEL's firewall was blocking outside access entirely.**
-Even with everything running correctly inside the VM, RHEL's built-in firewall (`firewalld`) blocks external connections to any port by default, as a security baseline. Had to explicitly open the ports Wazuh needed (443, 1514, 1515, 55000). Port 55000 (the Wazuh API) is only needed if the API is called from another machine, so closing it is on the hardening to-do list.
+Even with everything running correctly inside the VM, RHEL's built-in firewall (`firewalld`) blocks external connections to any port by default, as a security baseline. Had to explicitly open the ports Wazuh needed (443, 1514, 1515, 55000). Port 55000 (the Wazuh API) only needs to be open if the API is called from another machine.
 
 With all four resolved, the dashboard loaded successfully:
 
@@ -61,9 +61,27 @@ sudo podman run -d --name suricata --net=host \
   jasonish/suricata:latest -i ens160
 ```
 
-The `latest` image tag was Suricata 8.0.8 at the time of this build. Pinning it to a version tag is on the to-do list, so the build can be reproduced exactly.
+The `latest` image tag was Suricata 8.0.8 at the time of this build. To reproduce this build exactly, use a specific version tag instead of `latest`, which moves to newer releases over time.
 
-**Visibility caveat:** the R7000 is a switch, so it forwards each device's traffic only to that device's port. Suricata should still see the victim's traffic, because both VMs share VMware's virtual switch on the host and Suricata puts its interface in promiscuous mode. Traffic between the attacker laptop and the router itself never reaches the host, though. This will be verified with a test scan before the first attack scenario.
+**Visibility check:** the R7000 is a switch, so it forwards each device's traffic only to that device's port. Suricata should still see the victim's traffic, because both VMs share VMware's virtual switch on the host and Suricata puts its interface in promiscuous mode. Traffic between the attacker laptop and the router itself never reaches the host, though.
+
+I verified this on Dec 18. While watching Suricata's log for traffic between the laptop and the victim only, I probed three of the victim's ports from the laptop (`nmap -Pn -p 135,445,3389 10.10.10.198`). Suricata recorded every connection attempt on `ens160`, two per port because nmap retried when the victim didn't answer.
+
+![Suricata flow records for the laptop probing the victim's ports 445, 135 and 3389](../images/03-suricata-visibility-flows.png)
+
+One record, trimmed to the relevant fields:
+
+```json
+{"event_type":"flow","in_iface":"ens160",
+ "src_ip":"10.10.10.185","dest_ip":"10.10.10.198","dest_port":445,"proto":"TCP",
+ "flow":{"pkts_toserver":1,"pkts_toclient":0,"state":"new","reason":"timeout","alerted":false},
+ "tcp":{"syn":true,"state":"syn_sent"}}
+```
+
+- Suricata sees traffic between two other machines, so the virtual switch path works.
+- `"pkts_toclient":0`: the victim never answered, because Windows Firewall silently dropped the probes.
+- `"alerted":false`: Suricata logged the traffic, but no rule fired. Detecting this scan is the goal of phase 05.
+- Each record appeared about a minute after the traffic, when the connection timed out, so live checks need a short wait.
 
 **Lesson learned:** the detection ruleset I downloaded into Suricata lived inside the container itself, not in a mounted folder. When I later recreated the container to fix the SELinux issue above, the ruleset disappeared and had to be redownloaded. Anything that needs to survive a container restart has to live outside the container, on the host.
 
@@ -77,4 +95,34 @@ Downloading the ruleset raised another problem: the lab has no internet uplink, 
 
 ## Wiring Suricata into Wazuh
 
-Told Wazuh's manager to read Suricata's alert log file directly, and confirmed with Wazuh's built-in test tool (`wazuh-logtest`) that it correctly understands Suricata's alert format and matches it against a real detection rule. Full live alerting will be verified once the first actual attack scenario is run in a later phase.
+Suricata and the Wazuh manager run in separate containers, so they share Suricata's log through a folder on the RHEL host:
+
+```
+Suricata container            RHEL host                                        Wazuh manager container
+/var/log/suricata/eve.json -> /home/socadmin/soc-lab/suricata/logs/eve.json -> /mnt/suricata-logs/eve.json
+```
+
+Two pieces of configuration make this work:
+
+1. **A mount in `docker-compose.yml`** gives the Wazuh manager container the host folder:
+
+   ```yaml
+   - /home/socadmin/soc-lab/suricata/logs:/mnt/suricata-logs:ro,z
+   ```
+
+   `ro` mounts it read-only, so Wazuh can read Suricata's logs but never change them. `z` applies SELinux's shared label so both containers can use the same folder (see Problem 1 above).
+
+2. **A `<localfile>` block in Wazuh's manager config** tells Wazuh to read the file as JSON:
+
+   ```xml
+   <localfile>
+     <log_format>json</log_format>
+     <location>/mnt/suricata-logs/eve.json</location>
+   </localfile>
+   ```
+
+   This lives in the host copy of the config (`config/wazuh_cluster/wazuh_manager.conf` in the wazuh-docker folder), not only inside the container, so it survives the container being recreated.
+
+I confirmed with Wazuh's built-in test tool (`wazuh-logtest`) that Wazuh correctly understands Suricata's alert format and matches it against a real detection rule. Full live alerting will be verified when the first attack scenario runs in phase 05.
+
+**Lesson learned: the running container and its compose file disagreed.** While documenting this setup on Dec 18, I checked the live configuration against the files on disk. `podman inspect` showed the running manager container mounting the folder at the correct path, `/mnt/suricata-logs`, but `docker-compose.yml` had a typo: `/mntsuricata-logs`, missing a slash. The container had been created before the typo, so everything worked. The next time the container was recreated, though, the folder would have been mounted at the wrong path, and Suricata alerts would have silently stopped reaching Wazuh, with no error. I fixed the line, kept a backup of the original file, and left the running container alone since it was already correct. As with the ruleset lesson above, what's running and what will be rebuilt from files on disk are two different things, and both need checking.
