@@ -10,7 +10,8 @@ The victim runs Windows 11 Enterprise Evaluation, a free 90-day version from Mic
 
 | Setting | Value |
 |---|---|
-| Hostname | victim-win11 |
+| Wazuh agent name | victim-win11 |
+| Windows computer name | DESKTOP-GC0LODG (Windows default) |
 | RAM | 6 GB |
 | vCPUs | 2 |
 | Disk | 80 GB |
@@ -87,4 +88,25 @@ Expanding one of them showed `net user guest` launched by `wazuh-agent.exe` runn
 
 The screenshot above includes both my commands and the agent's scan. Telling the two apart required checking who ran each process and what launched it, rather than trusting the alert description alone.
 
-The same 18:37 burst also contains a level 9 alert (rule 92205, a PowerShell process creating an executable file in a Windows root folder) and a `SecEdit.exe` alert (rule 92066). These have not been traced yet and are the first items for the tuning phase.
+The same 18:37 burst also contained a level 9 alert (rule 92205, "Powershell process created an executable file in Windows root folder") and a `SecEdit.exe` alert (rule 92066).
+
+## Tracing the High-Severity Alerts
+
+When the victim was restarted on Dec 17, the same pattern repeated as soon as the agent started: discovery alerts, the `SecEdit.exe` alert and two more rule 92205 alerts. Shortly after I logged in, a **level 15** alert also appeared: rule 92213, "Executable file dropped in folder commonly used by malware". Level 15 is Wazuh's highest severity, so I opened the event details for both rules.
+
+| Rule | Level | Process | Account | File created (Sysmon event ID 11) |
+|---|---|---|---|---|
+| 92213 | 15 | `powershell.exe` | `victim` | `C:\Users\victim\AppData\Local\Temp\__PSScriptPolicyTest_<random>.ps1` |
+| 92205 | 9 | `powershell.exe` | `NT AUTHORITY\SYSTEM` | `C:\Windows\SystemTemp\__PSScriptPolicyTest_<random>.ps1` |
+
+![Event details for rule 92205: PowerShell running as SYSTEM creating a policy-test script in C:\Windows\SystemTemp](../images/04-psscriptpolicytest-event.png)
+
+Both are the same harmless behavior. Every time PowerShell starts, it writes a small test script named `__PSScriptPolicyTest_<random>.ps1` to the current account's Temp folder to check whether script-blocking policies such as AppLocker are enforced, then deletes it. Run as my user, that folder is under `AppData\Local\Temp` (rule 92213). Run as SYSTEM, as Windows services and the Wazuh agent's checks are, the Temp folder is inside `C:\Windows` (rule 92205). Rule 92205 also fired again later in the session, so it is not limited to agent startup.
+
+These are **benign true positives**: the rules worked as designed, but the activity behind them is harmless. Disabling rules 92205 and 92213 would be the wrong fix, since attackers really do drop scripts in Temp folders. The tuning phase will instead add a narrow exception that matches only this filename pattern created by `powershell.exe`.
+
+Still open: the `SecEdit.exe` alert (rule 92066) that appears at agent startup, and two related alerts seen on Dec 17 involving `C:\Windows\SystemTemp` (rules 92217 and 92219).
+
+## Logon Failures
+
+Mistyping the victim's password at the Windows login screen produced rule 60122 alerts ("Logon Failure - Unknown user or bad password"). This confirms that Windows logon failures reach Wazuh, which is the data source the brute-force scenario will depend on.

@@ -14,14 +14,17 @@ The goal is to learn these tools and concepts hands-on: deploying and tuning a S
                   (Wi-Fi)
                      |
           [ Windows Gaming PC, VMware Host ]
-           (hosts both VMs below, bridged)
-                 /         \
-                /           \
+           no address on the lab network
+                     |
+      management link (VMware host-only)
+      PC 192.168.209.1 <-> SIEM 192.168.209.129
+                     |
    [ RHEL 9 VM ]       [ Windows 11 Eval VM ]
    siem-manager          victim
    10.10.10.161          10.10.10.198
    Wazuh + Suricata      Wazuh Agent + Sysmon
                  \           /
+          (VMware bridged, PC's wired adapter)
                   \         /
        [ Netgear R7000, FreshTomato ]
           LAN: 10.10.10.0/24
@@ -33,7 +36,7 @@ The goal is to learn these tools and concepts hands-on: deploying and tuning a S
              10.10.10.x (DHCP)
 ```
 
-The lab network (`10.10.10.0/24`) has no internet uplink: the router's WAN port is never connected, so nothing on this network can route to the internet. Devices join it only by Ethernet to the router's LAN ports. Both VMs use VMware bridged networking on the PC's wired network adapter, which is cabled to the router. The Windows PC itself reaches the internet separately over Wi-Fi.
+The lab network (`10.10.10.0/24`) has no internet uplink: the router's WAN port is never connected, so nothing on this network can route to the internet. Devices join it only by Ethernet to the router's LAN ports. Both VMs use VMware bridged networking on the PC's wired network adapter, which is cabled to the router. The PC itself has no address on the lab network: it reaches the internet over Wi-Fi and reaches the SIEM only over a separate management link (see "Host isolation and management network" below).
 
 ## Architecture Decisions
 
@@ -63,7 +66,30 @@ This is isolation rather than a strict air gap. The VMs run on a PC that is itse
 
 Before attack simulations, the victim VM is snapshotted and the shared folder is disabled, so a simulated technique cannot reach files on the host.
 
-Still to confirm and document: whether the host PC's own wired adapter also takes an address on the lab network.
+### Host isolation and management network
+
+**What I found.** During a review of the lab, `ipconfig` on the host PC showed that its wired adapter had taken a DHCP lease from the lab router (`10.10.10.143`, gateway `10.10.10.1`). The PC was connected to both networks at once, which meant:
+
+- The attacker laptop could reach the real host PC, not just the victim VM.
+- The PC had two default gateways (home Wi-Fi and the lab router), so Windows could send internet traffic toward a router with no uplink.
+- The PC's background Windows traffic would appear in the lab, adding noise for Suricata.
+
+The SSH sessions and dashboard access used to build the lab had been going over this connection.
+
+**The fix.** I separated the analyst's workstation from the lab:
+
+1. Added a second network adapter to the RHEL VM, set to VMware **host-only**. It appears in RHEL as `ens224` with `192.168.209.129`; the PC's end of this private link is VMware's `VMnet1` adapter (`192.168.209.1`). The dashboard and SSH are now reached at `192.168.209.129`. Suricata listens only on `ens160`, so management traffic does not show up in its alerts.
+2. Pinned VMware's bridged network (`VMnet0`) to the PC's wired adapter instead of "Automatic", so the VMs can never be bridged onto the home Wi-Fi.
+3. Disabled IPv4 and IPv6 on the PC's wired adapter, leaving only the **VMware Bridge Protocol** enabled. The VMs keep using the adapter, but the PC no longer has a lab address.
+4. On the attacker laptop, set the wired lab connection to "Use this connection only for resources on its network", so its default route stays on Wi-Fi and lab traffic stays on the cable.
+
+**Verification.**
+
+- `ipconfig` on the PC no longer lists a lab address on the wired adapter.
+- The victim kept `10.10.10.198`, and its Wazuh agent reconnected as Active.
+- From the attacker laptop, `ip route` shows the default route on Wi-Fi only, and an ARP sweep of the lab (`sudo nmap -sn 10.10.10.0/24`) finds exactly four hosts: the router, the SIEM, the victim and the laptop itself. The host PC is no longer visible to the attacker.
+
+![Attacker's view of the lab: routing table and host discovery, router MAC redacted](../images/01-attacker-view-nmap.png)
 
 ### Wazuh version
 
@@ -95,7 +121,10 @@ The deployment is pinned to Wazuh 4.9.0, the release tag used when cloning Wazuh
 | Device | IP Address |
 |---|---|
 | Router (FreshTomato LAN) | 10.10.10.1 |
-| RHEL manager (siem-manager) | 10.10.10.161 (DHCP; reservation planned so the agent's manager address never changes) |
+| RHEL manager (siem-manager), lab interface `ens160` | 10.10.10.161 (DHCP; reservation planned so the agent's manager address never changes) |
+| RHEL manager, management interface `ens224` | 192.168.209.129 (VMware host-only) |
+| Host PC, management adapter `VMnet1` | 192.168.209.1 (no address on the lab network) |
+| Attacker laptop | 10.10.10.x (DHCP; 10.10.10.185 during verification) |
 | Windows victim VM | 10.10.10.198 |
 | DHCP range | 10.10.10.100 to 10.10.10.199 |
 
